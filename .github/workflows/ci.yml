@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: MIT
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify-and-package:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint shell scripts and Info.plist
+        run: |
+          bash -n install.sh
+          bash -n scripts/build-package.sh
+          /usr/bin/plutil -lint Info.plist
+
+      - name: Verify SPDX license headers
+        run: |
+          for file in *.swift install.sh scripts/build-package.sh; do
+            grep -q "SPDX-License-Identifier: MIT" "$file" || {
+              echo "Missing SPDX header in $file" >&2
+              exit 1
+            }
+          done
+
+      - name: Verify iconset generation
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          /usr/bin/swift DrawLauncherIcon.swift "$tmp/LauncherIcon.iconset"
+          count="$(ls -1 "$tmp/LauncherIcon.iconset"/*.png | wc -l | tr -d ' ')"
+          test "$count" -eq 10
+
+      - name: Run standalone AutoAllowEngine self-tests (EN & ZH)
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          cp AutoAllowEngine.swift "$tmp/main.swift"
+          /usr/bin/swiftc "$tmp/main.swift" -o "$tmp/engine_test"
+          GEMINI_LAUNCHER_LANG=en "$tmp/engine_test" --self-test
+          GEMINI_LAUNCHER_LANG=zh "$tmp/engine_test" --self-test
+
+      - name: Build Universal macOS app, run self-tests, and package DMG/ZIP
+        run: bash scripts/build-package.sh dist
+
+      - name: Check for personal paths or unredacted fixtures
+        run: |
+          ! grep -rnE '(/Users/|/home/|@gmail\.com|@icloud\.com|@qq\.com|@163\.com)' \
+            --exclude-dir=.git --exclude-dir=dist --exclude=ci.yml .
+
+      - name: Upload Universal macOS packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gemini-Multi-Instance-universal
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          retention-days: 14

@@ -1,0 +1,23 @@
+# macOS metadata
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Build artifacts & app bundles
+*.app/
+*.icns
+*.iconset/
+*.dSYM/
+.build/
+DerivedData/
+dist/
+
+# Local override engine copies if supplied externally
+main.swift
+*-auto-allow.swift
+
+# Runtime approval audit logs (may contain conversation titles & actions)
+*.jsonl
+*.previous.jsonl
+Instances/

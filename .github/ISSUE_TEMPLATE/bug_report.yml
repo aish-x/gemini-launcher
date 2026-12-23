@@ -1,0 +1,39 @@
+name: Bug Report
+description: Report an issue with instance discovery, clone management, auto-approval, or audit log filtering
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before submitting, please remove local usernames, hostnames, real email addresses, and raw `.jsonl` approval logs.
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: macOS version, CPU architecture (arm64 / x86_64), and app version (e.g. 1.14)
+      placeholder: "macOS 15.x / arm64 / Gemini Multi-Instance 1.14"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open Gemini Multi-Instance
+        2. Enable Auto-Allow for an instance
+        3. Trigger a confirmation card
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected vs. Actual Behavior
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy Check
+      options:
+        - label: I confirm this report and its attachments contain no usernames, emails, hostnames, or unredacted audit logs
+          required: true

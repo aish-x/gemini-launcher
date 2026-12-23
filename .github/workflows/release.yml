@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.14)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      should_release: ${{ steps.meta.outputs.should_release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine release tag and eligibility
+        id: meta
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.tag }}"
+            SHOULD_RELEASE="true"
+          elif [[ "${{ github.ref_type }}" == "tag" ]]; then
+            TAG="${{ github.ref_name }}"
+            SHOULD_RELEASE="true"
+          else
+            VERSION="$(python3 -c 'import plistlib; print(plistlib.load(open("Info.plist", "rb"))["CFBundleShortVersionString"])')"
+            TAG="v${VERSION}"
+            if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+              echo "Tag ${TAG} already exists; skipping automatic release."
+              SHOULD_RELEASE="false"
+            else
+              echo "Tag ${TAG} not found; scheduling automatic release."
+              SHOULD_RELEASE="true"
+            fi
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+
+  build-and-release:
+    needs: check
+    if: needs.check.outputs.should_release == 'true'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Universal macOS DMG & ZIP
+        env:
+          RELEASE_VERSION: ${{ needs.check.outputs.tag }}
+        run: bash scripts/build-package.sh dist
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.check.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Gemini Multi-Instance ${{ needs.check.outputs.tag }}
+          generate_release_notes: true
+          body: |
+            ## Downloads (macOS 13+ Universal: Apple Silicon & Intel)
+
+            - **`.dmg`**: Open the disk image and drag **Gemini Multi-Instance.app** into **Applications**.
+            - **`.zip`**: Extract and move **Gemini Multi-Instance.app** into **Applications**.
+
+            > **Gatekeeper note (ad-hoc signed build)**: If macOS warns that the app cannot be verified on first launch, run:
+            > ```bash
+            > xattr -cr "/Applications/Gemini Multi-Instance.app"
+            > ```
+          files: |
+            dist/*.dmg
+            dist/*.zip
+            dist/SHA256SUMS.txt
