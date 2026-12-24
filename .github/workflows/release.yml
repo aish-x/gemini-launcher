@@ -55,7 +55,7 @@ jobs:
   build-and-release:
     needs: check
     if: needs.check.outputs.should_release == 'true'
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
