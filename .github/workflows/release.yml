@@ -7,6 +7,9 @@ on:
       - main
     tags:
       - 'v*'
+  schedule:
+    # Public-repo fallback: retry unpublished releases if GitHub's macOS pool timed out in queue.
+    - cron: '0 */2 * * *'
   workflow_dispatch:
     inputs:
       tag:
@@ -14,11 +17,16 @@ on:
         required: true
         type: string
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
 jobs:
   check:
+    if: github.event_name != 'schedule' || github.event.repository.private == false
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.meta.outputs.tag }}

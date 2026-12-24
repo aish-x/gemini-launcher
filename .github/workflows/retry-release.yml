@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MIT
+name: Retry Release Queue Timeout
+
+on:
+  workflow_run:
+    workflows:
+      - Release
+    types:
+      - completed
+
+permissions:
+  actions: write
+
+jobs:
+  retry-if-queue-timeout:
+    if: >-
+      github.event.repository.private == false &&
+      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled') &&
+      github.event.workflow_run.run_attempt < 6
+    runs-on: ubuntu-latest
+    steps:
+      - name: Re-queue release if macOS runner timed out before starting
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          SHOULD_RETRY="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/jobs" \
+            --jq '[.jobs[] | select(.name == "build-and-release" and .conclusion == "cancelled" and ((.steps // []) | length == 0))] | length')"
+          if [[ "${SHOULD_RETRY}" -gt 0 ]]; then
+            echo "Detected macOS runner acquisition timeout (0 steps executed). Waiting 60s before re-queuing..."
+            sleep 60
+            gh run rerun "${RUN_ID}" --repo "${REPO}" --failed || true
+          else
+            echo "Failure was not a 0-step macOS queue timeout; skipping automatic retry."
+          fi
