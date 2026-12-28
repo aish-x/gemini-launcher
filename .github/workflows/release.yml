@@ -63,7 +63,7 @@ jobs:
   build-and-release:
     needs: check
     if: needs.check.outputs.should_release == 'true'
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
 
